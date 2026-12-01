@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contribute to the AI asset library</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Contribute to the AI asset library</h1>
+    <p>Share a prompt or agent, or improve one that already exists. Your submission is checked automatically, then reviewed by the owning team before it is published. You do not need GitHub.</p>
+  </header>
+
+  <main>
+    <form id="submission" novalidate>
+      <fieldset>
+        <legend>What are you contributing?</legend>
+        <div class="row">
+          <label>Type
+            <select name="submission_type" id="submission_type">
+              <option value="new">Something new</option>
+              <option value="improvement">An improvement to an existing asset</option>
+            </select>
+          </label>
+          <label>Kind
+            <select name="kind" id="kind">
+              <option value="prompt">Prompt</option>
+              <option value="agent">Agent</option>
+            </select>
+          </label>
+        </div>
+        <label id="asset_row" hidden>Existing asset
+          <select name="asset_id" id="asset_id"></select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Describe it</legend>
+        <label>Title <input name="title" id="title" maxlength="100" required></label>
+        <label>Purpose <small>What does it help people do?</small>
+          <textarea name="purpose" id="purpose" rows="2" maxlength="1000" required></textarea>
+        </label>
+        <label id="display_prompt_row">Short text users see in the prompt gallery
+          <input name="display_prompt" id="display_prompt" maxlength="132">
+        </label>
+        <label id="short_description_row" hidden>One-line description for the agent store
+          <input name="short_description" id="short_description" maxlength="80">
+        </label>
+        <div class="row">
+          <label>Intended audience <select name="audience" id="audience"></select></label>
+          <label>Owning team <select name="domain" id="domain"></select></label>
+          <label>Data classification
+            <select name="data_classification" id="data_classification">
+              <option value="general">General</option>
+              <option value="public">Public</option>
+              <option value="confidential">Confidential</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>The prompt or instructions</legend>
+        <label><span id="content_label">Prompt text</span>
+          <textarea name="content" id="content" rows="9" maxlength="8000" required></textarea>
+        </label>
+        <label>What changed, and why? <small>Optional for new assets</small>
+          <input name="change_summary" id="change_summary" maxlength="500">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Show an example</legend>
+        <p class="hint">The example becomes an automated test, so reviewers can see how it behaves before and after your change.</p>
+        <label>Example input <textarea name="example_input" id="example_input" rows="5" maxlength="4000"></textarea></label>
+        <label>Expected output <textarea name="expected_output" id="expected_output" rows="5" maxlength="4000"></textarea></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>About you</legend>
+        <div class="row">
+          <label>Name <input name="contributor_name" id="contributor_name" maxlength="100" required></label>
+          <label>Email <small>for status updates; never published</small> <input name="contributor_email" id="contributor_email" type="email" maxlength="254"></label>
+          <label>GitHub login <small>optional</small> <input name="contributor_github" id="contributor_github" maxlength="39"></label>
+        </div>
+      </fieldset>
+
+      <label id="key_row" hidden>Access key <input id="api_key" type="password" autocomplete="off"></label>
+      <button type="submit" id="submit">Submit for review</button>
+    </form>
+
+    <section id="result" aria-live="polite" hidden></section>
+  </main>
+</body>
+</html>

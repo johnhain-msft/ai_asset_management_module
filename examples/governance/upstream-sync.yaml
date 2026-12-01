@@ -1,0 +1,44 @@
+# The importer reads a clean Git checkout of the upstream repository. Paths are relative to that checkout.
+upstream_repository: example-org/copilot-config
+provenance_file: governance/upstream-provenance.json
+default_owner: "@platform-admin"
+default_domain: engineering
+default_audience: engineering
+default_classification: general
+
+# Rules are tested in order against the asset id; the first match wins.
+domain_routing:
+  - domain: sales
+    patterns: ["account-*", "deal-*", "pipeline-*"]
+  - domain: customer-success
+    patterns: ["adoption-*", "renewal-*"]
+  - domain: decks-and-comms
+    patterns: ["deck-*", "slide-*", "draft-email"]
+  - domain: governance
+    patterns: ["coding-rigor", "judge"]
+
+# These patterns are source-root-relative and apply before any asset is written.
+exclusions:
+  - "*/__pycache__/*"
+  - "*/.pytest_cache/*"
+  - "*/node_modules/*"
+  - "*/.venv/*"
+  - "*.pyc"
+  - "skills/*/tests/*"
+
+surface_exclusions:
+  m365-cowork-plugin: []
+
+# Rewrites are explicit regular expressions, not guesses about local file paths.
+# `{asset_id}` is expanded to the owning asset's id so self-script references become relative while cross-skill paths stay intact.
+path_rewrites:
+  - pattern: '(?:\$env:USERPROFILE|\$HOME|~)[\\/]+\.copilot[\\/]+skills[\\/]+{asset_id}[\\/]+scripts[\\/]+'
+    replacement: "scripts/"
+  - pattern: '\$env:USERPROFILE[\\/]+\.copilot'
+    replacement: "~/.copilot"
+
+# Additional source paths for agents and skills are explicit so unrelated user data is not swept up.
+agent_companions: {}
+
+guardrails:
+  enabled: false

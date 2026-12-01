@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "guid",
+      "paths": ["src/aiam/destinations/m365.py", "examples/governance/destinations.yaml", "tests/test_destinations.py"],
+      "reason": "Functional UUIDs, not identifiers of a real tenant or resource: the public Azure CLI client id that the on-behalf-of token exchange sends, the example app_id_namespace, and the invented tenant and client ids of the OAuth tests."
+    },
+    {
+      "rule": "issue-or-pr-number",
+      "paths": ["tests/test_intake.py"],
+      "reason": "The drift-capture tests assert on the output line that reports a captured pull request by its number: the local provider gives the first pull request of a scratch repository the number one. It does not refer to a real issue or pull request."
+    },
+    {
+      "rule": "microsoft-email",
+      "paths": ["tests/test_screening.py"],
+      "reason": "The content-screening test proves that the corporate-domain allowlist admits one listed address and flags every other address of that domain, so its inputs must be corporate-domain addresses. They are invented and name no person."
+    }
+  ]
+}

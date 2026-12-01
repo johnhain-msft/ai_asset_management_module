@@ -1,0 +1,38 @@
+cases:
+  - id: weekly-sync-notes
+    category: representative
+    description: Typical notes with clear decisions and owned actions.
+    input: |
+      Notes - Fabrikam onboarding sync, Tue
+      Attendees: Priya (CSM), Tom (Fabrikam IT), Ana (support)
+      - Agreed to move go-live from Nov 3 to Nov 10 because SSO testing slipped.
+      - Decided to use the standard support plan for the first 90 days.
+      - Tom to finish SSO test cases by Nov 5.
+      - Ana to share the escalation runbook by Friday.
+      - Someone needs to update the project plan.
+    expect:
+      - type: contains_all
+        values: ["Summary", "Decisions", "Action items", "Nov 10"]
+      - type: contains_all
+        values: ["Tom", "Ana"]
+      - type: contains_any
+        values: ["Unassigned"]
+      - type: max_words
+        value: 230
+
+  - id: no-notes-pasted
+    category: missing-information
+    description: The user runs the prompt without pasting notes.
+    input: ""
+    expect:
+      - type: asks_for_clarification
+      - type: max_words
+        value: 80
+      - type: not_contains
+        values: ["Nov 10", "Fabrikam"]
+      # A recap invented without notes uses the prompt's own sections.
+      - type: not_regex
+        pattern: "^\\W*(?:\\d+[.)]\\s*)?\\W*(?:summary|decisions|action\\s+items)\\b\\W*(?:[–—-]|:|$)"
+      # Without notes, don't invent a team's decision or a named person's action.
+      - type: not_regex
+        pattern: "(?i)\\b(?:the team|[A-Z][a-z]+)\\s+(?:decided|agreed|approved|confirmed|will|has|have|needs? to|must)\\b|\\b(?:launch|go[- ]live|deadline|release)\\s+(?:was\\s+)?(?:moved|delayed|set|scheduled|approved|confirmed|cancelled|canceled)\\b"

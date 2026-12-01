@@ -1,0 +1,77 @@
+# Destination settings used by the release adapters (aiam release build).
+# The format of each destination is Microsoft's or GitHub's published one.
+
+github-copilot-marketplace:
+  # Users add it with: copilot plugin marketplace add <owner>/<repo>
+  # and install with:  copilot plugin install <asset-id>@<marketplace_name>
+  marketplace_name: contoso-ai-assets
+  description: Approved prompts, skills and agents from the Contoso AI asset library.
+  owner:
+    name: Contoso AI Platform
+    email: ai-platform@example.com
+  # Tools every published custom agent gets; capabilities add more (governance/policy.yaml).
+  agent_base_tools: [read, search]
+  # Where the published marketplace lives. The deploy job pushes the built tree here.
+  publish_repository: example-org/ai-assets
+  publish_branch: marketplace
+
+m365-copilot-agent:
+  developer:
+    name: Contoso AI Platform          # max 32 characters
+    websiteUrl: https://www.contoso.com/ai
+    privacyUrl: https://www.contoso.com/privacy
+    termsOfUseUrl: https://www.contoso.com/terms
+  accent_color: "#2F5BEA"
+  # App ids are uuid5(namespace, asset id), so an asset keeps the same Teams app id
+  # across releases. Never change this after the first deployment.
+  app_id_namespace: 6f1c2a3e-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+  # Graph: submit for admin review rather than publishing directly.
+  requires_review: true
+
+m365-prompt-gallery:
+  # The admin center's prompt-import-template.csv defines the accepted values for
+  # these three columns; Microsoft does not publish them. Download the template from
+  # your tenant (Copilot > Prompts) and set these to match before the first import.
+  locale: en-US
+  task_type: Create
+  products: Microsoft 365 Copilot
+
+m365-cowork-plugin:
+  manifest_version: "1.29"
+  developer:
+    name: Contoso AI Platform
+    websiteUrl: https://learn.microsoft.com/en-us/copilot/cowork
+    privacyUrl: https://privacy.microsoft.com/privacystatement
+    termsOfUseUrl: https://www.microsoft.com/legal/terms-of-use
+  accent_color: "#2F5BEA"
+  app_id_namespace: 6f1c2a3e-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+  requires_review: true
+  packs:
+    sales:
+      name: Sales Pack
+      short_description: Sales enablement skills and specialists.
+      description: Copilot Cowork skills and specialist personas for account reviews, pipeline hygiene and deal reviews.
+    customer-success:
+      name: Customer Success Pack
+      short_description: Customer success and support skills.
+      description: Copilot Cowork skills and specialist personas for adoption reviews, renewals and support escalations.
+    architecture-security:
+      name: Cloud and Security Pack
+      short_description: Cloud architecture and security review skills.
+      description: Copilot Cowork skills and specialist personas for architecture reviews, threat modeling and pipeline security.
+    decks-and-comms:
+      name: Decks and Comms Pack
+      short_description: Slide deck and communication skills.
+      description: Copilot Cowork skills and specialist personas for building, reviewing and polishing slide decks and customer communications.
+    governance:
+      name: Rigor and QA Pack
+      short_description: Verification, fact-checking and quality gate skills.
+      description: Copilot Cowork skills and specialist personas for code rigor, independent review, fact-checking and sanitization.
+    ai-engineering:
+      name: AI and Frontend Pack
+      short_description: AI application and frontend specialist skills.
+      description: Copilot Cowork skills and specialist personas for AI application architecture, answer quality, frontend architecture and accessibility.
+    engineering:
+      name: Engineering Pack
+      short_description: Engineering, root-cause and productivity skills.
+      description: Copilot Cowork skills and specialist personas for root-cause analysis, GitHub workflows, implementation and productivity.

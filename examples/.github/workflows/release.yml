@@ -1,0 +1,76 @@
+# Builds versioned release artifacts for every destination from the merged commit and
+# publishes them as a GitHub release. Nothing is deployed here: deploy.yml does that, per
+# destination, with its own approval.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["assets/**", "governance/**", "schemas/**", "src/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet .
+      - name: Fetch the previous release manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if tag=$(gh release view --json tagName --jq .tagName 2>/dev/null); then
+            gh release download "$tag" --pattern release-manifest.json --dir "$RUNNER_TEMP/previous"
+            echo "PREVIOUS=$RUNNER_TEMP/previous/release-manifest.json" >> "$GITHUB_ENV"
+            echo "Previous release: $tag"
+          else
+            echo "No previous release; this is the first."
+          fi
+      - name: Build artifacts
+        id: build
+        run: aiam release build --out "$RUNNER_TEMP/dist" ${PREVIOUS:+--previous "$PREVIOUS"}
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.build.outputs.release_id }}
+          RELEASE_DIR: ${{ steps.build.outputs.release_dir }}
+        run: |
+          if gh release view "$RELEASE_ID" >/dev/null 2>&1; then
+            echo "Release $RELEASE_ID already exists for this commit."
+            exit 0
+          fi
+          (cd "$RELEASE_DIR" && zip -qr "$RUNNER_TEMP/$RELEASE_ID.zip" .)
+          gh release create "$RELEASE_ID" "$RUNNER_TEMP/$RELEASE_ID.zip" "$RELEASE_DIR/release-manifest.json" \
+            --target "$GITHUB_SHA" --title "$RELEASE_ID" --notes-file "$RELEASE_DIR/RELEASE_NOTES.md"
+          cat "$RELEASE_DIR/RELEASE_NOTES.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Auto-dispatch destination deployments
+        env:
+          RELEASE_ID: ${{ steps.build.outputs.release_id }}
+          AIAM_GH_REPOSITORY: ${{ github.repository }}
+          AIAM_GH_APP_CLIENT_ID: ${{ secrets.AIAM_GH_APP_CLIENT_ID || vars.AIAM_GH_APP_CLIENT_ID }}
+          AIAM_GH_APP_INSTALLATION_ID: ${{ secrets.AIAM_GH_APP_INSTALLATION_ID || vars.AIAM_GH_APP_INSTALLATION_ID }}
+          AIAM_GH_APP_PRIVATE_KEY: ${{ secrets.AIAM_GH_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AIAM_GH_APP_CLIENT_ID" ] || [ -z "$AIAM_GH_APP_INSTALLATION_ID" ] || [ -z "$AIAM_GH_APP_PRIVATE_KEY" ]; then
+            echo "AIAM GitHub App credentials not configured; skipping automatic deployment dispatch."
+            exit 0
+          fi
+          for dest in github-copilot-marketplace m365-copilot-agent m365-cowork-plugin; do
+            aiam release dispatch --release "$RELEASE_ID" --destination "$dest"
+          done

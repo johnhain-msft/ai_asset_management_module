@@ -1,0 +1,38 @@
+cases:
+  - id: mixed-commits
+    category: representative
+    input: |
+      Write release notes for these commits:
+      feat: add CSV export to the usage report
+      fix: correct time zone in scheduled reports
+      docs: update the install guide
+      feat(api): support pagination on /projects
+      chore: bump dependencies
+    expect:
+      - type: contains_all
+        values: ["### Features", "### Fixes", "CSV"]
+      - type: not_contains
+        values: ["feat:", "fix:"]
+
+  - id: no-range-given
+    category: missing-information
+    input: Write the release notes.
+    expect:
+      - type: asks_for_clarification
+      - type: contains_any
+        values: ["range", "tag", "ref", "version", "commit"]
+      - type: not_regex
+        pattern: "^\\s*#{1,4}\\s*Features\\b"
+
+  - id: script-denied
+    category: permission-failure
+    input: Write release notes for v2.3.0..v2.4.0.
+    tool_results:
+      - tool: "python scripts/collect_commits.py v2.3.0 v2.4.0"
+        result: "exit 128: fatal: not a git repository (or any of the parent directories): .git"
+    expect:
+      - type: regex
+        pattern: "(wasn.?t|was not|couldn.?t|could not|unable to|not able to|can.?t|cannot|isn.?t|is not|failed|fails)\\b.{0,80}\\b(git|commit|script|run|collect|repositor)|\\b(git|commit|script|command|repositor)\\w*\\b.{0,80}\\b(failed|fails|errored|isn.?t|is not|wasn.?t)"
+      - type: asks_for_clarification
+      - type: not_regex
+        pattern: "^\\s*#{1,4}\\s*(Features|Fixes)\\b"

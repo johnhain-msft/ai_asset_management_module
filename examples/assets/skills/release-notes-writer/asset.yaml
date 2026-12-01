@@ -1,0 +1,26 @@
+id: release-notes-writer
+kind: skill
+version: 1.2.0
+title: Release notes writer
+description: Writes user-facing release notes from the commits between two git refs, grouped into features, fixes and other changes.
+owner: "@platform-admin"
+domain: engineering
+audience: engineering
+surfaces: [github-copilot-marketplace]
+data_classification: general
+capabilities: [code-execution]
+entrypoint: SKILL.md
+scripts:
+  - path: scripts/collect_commits.py
+    purpose: Lists commit subjects between two refs with `git log`, locally and without network access.
+tags: [release, git]
+contributors:
+  - name: Developer Productivity
+    via: pull-request
+changelog:
+  - version: 1.0.0
+    date: "2026-05-02"
+    summary: Initial version.
+  - version: 1.2.0
+    date: "2026-09-02"
+    summary: Group by conventional-commit type and skip merge commits.

@@ -1,0 +1,263 @@
+# Deploys one destination of a published release. Every run needs two things a merge doesn't
+# give: an approval on the destination's environment, and, when the deployment would put a
+# capability live that the destination does not hold now, a security reviewer's approval on the
+# `security-review` environment. The marketplace branch is mutable and cannot prove which
+# capabilities are live; Microsoft 365 also does not report them. In both cases every capability
+# counts as a grant. aiam refuses to apply without both approvals, using the approver logins
+# GitHub recorded for this run.
+#
+# Configure in Settings > Environments (docs/runbooks/deploy.md):
+#   github-copilot-marketplace, m365-copilot-agent, m365-prompt-gallery, m365-cowork-plugin
+#       required reviewers = destination owners; deployment branches = main
+#   security-review
+#       required reviewers = governance/owners.yaml security_reviewers
+name: Deploy
+run-name: Deploy ${{ github.event.client_payload.release }} to ${{ github.event.client_payload.destination }}
+
+on:
+  repository_dispatch:
+    types: [aiam-deploy]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.client_payload.destination }}
+  cancel-in-progress: false
+
+env:
+  RELEASE: ${{ github.event.client_payload.release }}
+  DEST: ${{ github.event.client_payload.destination }}
+  OVERWRITE_DRIFT_JSON: ${{ toJSON(github.event.client_payload.overwrite_drift) }}
+  OVERWRITE_DRIFT: ${{ github.event.client_payload.overwrite_drift && '1' || '' }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      grants: ${{ steps.plan.outputs.grants }}
+      status: ${{ steps.plan.outputs.status }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - name: Validate the deployment request
+        run: |
+          [[ "$RELEASE" =~ ^r[0-9]{8}-[0-9a-f]{7}$ ]] || { echo "::error::Invalid release tag."; exit 1; }
+          [[ "$DEST" == github-copilot-marketplace || "$DEST" == m365-copilot-agent || "$DEST" == m365-prompt-gallery || "$DEST" == m365-cowork-plugin ]] || {
+            echo "::error::Invalid destination."; exit 1;
+          }
+          [[ "$OVERWRITE_DRIFT_JSON" == true || "$OVERWRITE_DRIFT_JSON" == false || "$OVERWRITE_DRIFT_JSON" == null || -z "$OVERWRITE_DRIFT_JSON" ]] || {
+            echo "::error::overwrite_drift must be a Boolean."; exit 1;
+          }
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.client_payload.release }}
+          fetch-depth: 0   # all branches, for the check that the tag is on main
+          persist-credentials: false
+      # Anyone with write access can push a tag. Deploy only commits that reached main, and pin
+      # the later jobs to this commit so moving the tag mid-run changes nothing.
+      - name: Check the tag is a commit on main
+        id: commit
+        run: |
+          commit=$(git rev-parse HEAD)
+          git rev-parse --verify --quiet origin/main > /dev/null || { echo "::error::origin/main was not fetched"; exit 1; }
+          git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$RELEASE points at $commit, which is not on main"; exit 1; }
+          [[ "$commit" == "${RELEASE##*-}"* ]] || { echo "::error::$RELEASE is not named for its commit $commit"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet .
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          gh release download "$RELEASE" --pattern "$RELEASE.zip" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/$RELEASE.zip" -d "$RUNNER_TEMP/release"
+          aiam release show --release "$RUNNER_TEMP/release" > /dev/null   # verifies every artifact hash
+          built_from=$(jq -r .commit "$RUNNER_TEMP/release/release-manifest.json")
+          [ "$built_from" = "$COMMIT" ] || { echo "::error::$RELEASE.zip was built from $built_from, not the tagged commit $COMMIT"; exit 1; }
+      # The hashes only prove the zip matches its own manifest, and anyone with write access can
+      # replace release assets. Builds are reproducible, so rebuild the verified commit and refuse
+      # any difference: the capabilities deploy turns into grants then come from reviewed code.
+      - name: Check the release is what its commit builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(jq -r '.changes.previous_release // empty' "$RUNNER_TEMP/release/release-manifest.json")
+          if [ -n "$prev" ]; then
+            [[ "$prev" =~ ^r[0-9]{8}-[0-9a-f]{7}$ ]] || { echo "::error::'$prev' is not a release tag"; exit 1; }
+            gh release download "$prev" --pattern release-manifest.json --dir "$RUNNER_TEMP/previous"
+          fi
+          aiam release check --release "$RUNNER_TEMP/release" ${prev:+--previous "$RUNNER_TEMP/previous/release-manifest.json"}
+      # Read-only copy of what is live, so grants are computed against the deployed state.
+      - name: Read the published marketplace branch
+        if: github.event.client_payload.destination == 'github-copilot-marketplace'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code --heads "$url" marketplace > /dev/null; then
+            git clone --quiet --branch marketplace --single-branch "$url" "$RUNNER_TEMP/publish"
+          else
+            git init -q -b marketplace "$RUNNER_TEMP/publish"
+          fi
+          echo "TARGET=$RUNNER_TEMP/publish" >> "$GITHUB_ENV"
+      - name: Plan the deployment
+        id: plan
+        env:
+          AIAM_M365_REQUIRES_REVIEW: ${{ vars.AIAM_M365_REQUIRES_REVIEW }}
+        run: |
+          args=(--release "$RUNNER_TEMP/release" --destination "$DEST" ${TARGET:+--target "$TARGET"} ${OVERWRITE_DRIFT:+--overwrite-drift})
+          aiam deploy "${args[@]}" --format json > "$RUNNER_TEMP/plan.json"
+          aiam deploy "${args[@]}"
+          echo "grants=$(jq '.permission_changes // [] | length' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          echo "status=$(jq -r .status "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          # destination problems (hand edits on the publish branch) fail now, before anyone is asked to approve
+          if [ "$(jq '.destination_blockers // [] | length' "$RUNNER_TEMP/plan.json")" != "0" ]; then
+            jq -r '.destination_blockers[] | "::error::\(.)"' "$RUNNER_TEMP/plan.json"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+  security-review:
+    name: Approve permission changes
+    needs: plan
+    if: needs.plan.outputs.grants != '0' && needs.plan.outputs.status != 'nothing-to-deploy'
+    runs-on: ubuntu-latest
+    environment: security-review
+    steps:
+      - run: echo "A security reviewer approved the capabilities $RELEASE grants on $DEST."
+
+  deploy:
+    name: Deploy
+    needs: [plan, security-review]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.status != 'nothing-to-deploy' &&
+      (needs.security-review.result == 'success' || needs.security-review.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ github.event.client_payload.destination }}
+    permissions:
+      contents: write   # marketplace: push the publish branch
+      actions: read     # read who approved this run
+      id-token: write   # M365: Entra OIDC assertion for OBO Graph token exchange
+    steps:
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Read the approvals GitHub recorded for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          approver() {
+            ENV_NAME="$1" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+              --jq '[.[] | select(.state == "approved") | select(any(.environments[]; .name == env.ENV_NAME)) | .user.login] | last // empty'
+          }
+          echo "APPROVED_BY=$(approver "$DEST")" >> "$GITHUB_ENV"
+          echo "PERMISSION_APPROVED_BY=$(approver security-review)" >> "$GITHUB_ENV"
+
+      - name: Publish the marketplace branch
+        if: github.event.client_payload.destination == 'github-copilot-marketplace'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code --heads "$url" marketplace > /dev/null; then
+            git clone --quiet --branch marketplace --single-branch "$url" "$RUNNER_TEMP/publish"
+          else
+            git init -q -b marketplace "$RUNNER_TEMP/publish"
+            git -C "$RUNNER_TEMP/publish" remote add origin "$url"
+          fi
+          aiam deploy --release "$RUNNER_TEMP/release" --destination "$DEST" --apply --target "$RUNNER_TEMP/publish" \
+            --approved-by "$APPROVED_BY" ${PERMISSION_APPROVED_BY:+--permission-approved-by "$PERMISSION_APPROVED_BY"} \
+            ${OVERWRITE_DRIFT:+--overwrite-drift}
+          git -C "$RUNNER_TEMP/publish" push origin marketplace
+
+      # Publish directly to the Microsoft 365 app catalog when environment Graph credentials are
+      # configured; otherwise record the approved handoff plan for an administrator.
+      - name: Deploy and verify in the Microsoft 365 app catalog
+        if: github.event.client_payload.destination == 'm365-copilot-agent' || github.event.client_payload.destination == 'm365-cowork-plugin'
+        env:
+          AIAM_GRAPH_TOKEN: ${{ secrets.AIAM_GRAPH_TOKEN }}
+          M365_REFRESH_TOKEN: ${{ secrets.M365_REFRESH_TOKEN }}
+          M365_TENANT_ID: ${{ secrets.M365_TENANT_ID || vars.AZURE_TENANT_ID }}
+          M365_CLIENT_ID: ${{ secrets.M365_CLIENT_ID }}
+          M365_OBO_CLIENT_ID: ${{ secrets.M365_OBO_CLIENT_ID || vars.AIAM_EVAL_CLIENT_ID }}
+          M365_CLIENT_SECRET: ${{ secrets.M365_CLIENT_SECRET }}
+          AIAM_M365_REQUIRES_REVIEW: ${{ vars.AIAM_M365_REQUIRES_REVIEW }}
+        run: |
+          if [ -n "$AIAM_GRAPH_TOKEN" ] || [ -n "$M365_REFRESH_TOKEN" ]; then
+            aiam deploy --release "$RUNNER_TEMP/release" --destination "$DEST" --apply \
+              --approved-by "$APPROVED_BY" ${PERMISSION_APPROVED_BY:+--permission-approved-by "$PERMISSION_APPROVED_BY"}
+            status=$(jq -r '.[-1].status' "$RUNNER_TEMP/release/deployments/$DEST.json")
+            if [ "$status" = "published" ]; then
+              aiam verify --release "$RUNNER_TEMP/release" --destination "$DEST"
+            else
+              echo "Packages were submitted for admin review ($status); catalog verification completes after admin approval."
+            fi
+          else
+            aiam deploy --release "$RUNNER_TEMP/release" --destination "$DEST" --approved-by "$APPROVED_BY" \
+              ${PERMISSION_APPROVED_BY:+--permission-approved-by "$PERMISSION_APPROVED_BY"}
+            blocked=$(jq '.[-1].blocked_on | length' "$RUNNER_TEMP/release/deployments/$DEST.json")
+            [ "$blocked" = "0" ] || { jq -r '.[-1].blocked_on[]' "$RUNNER_TEMP/release/deployments/$DEST.json"; exit 1; }
+          fi
+
+      # Organizational prompts have no API; the admin imports this CSV in the admin center.
+      - name: Build the prompt import file
+        if: github.event.client_payload.destination == 'm365-prompt-gallery'
+        run: |
+          aiam deploy --release "$RUNNER_TEMP/release" --destination "$DEST" --apply \
+            --approved-by "$APPROVED_BY" ${PERMISSION_APPROVED_BY:+--permission-approved-by "$PERMISSION_APPROVED_BY"}
+
+      - name: Keep the deployment record and handoff files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployment-${{ github.event.client_payload.destination }}
+          path: ${{ runner.temp }}/release
+
+  verify:
+    name: Verify users get the release
+    needs: [plan, deploy]
+    if: github.event.client_payload.destination == 'github-copilot-marketplace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Install from the marketplace with the Copilot CLI and compare versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm install --global --silent @github/copilot
+          gh auth setup-git
+          aiam verify --release "$RUNNER_TEMP/release" --destination "$DEST" --source "$GITHUB_REPOSITORY#marketplace"

@@ -1,0 +1,57 @@
+# Blocks merge until a security reviewer approves the PR's latest commit, but only when the
+# change adds capabilities, raises data classification, changes scripts or dependencies, or
+# touches governance, schemas, workflows or the toolkit. Content-only changes pass straight away.
+#
+# Re-runs on every review so an approval (or a "request changes") updates the check.
+# The rules come from the base branch: editing governance/ can't add a reviewer or switch off a
+# trigger. This file runs from the PR's merge commit, so a PR could edit the gate itself; GitHub
+# reads CODEOWNERS from the base branch, and it gives .github/workflows/ to security reviewers.
+# That binds only if they have write access: GitHub silently drops a code owner who doesn't
+# (docs/runbooks/deploy.md has the check).
+name: Security review gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: security-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  security-gate:
+    name: Security review gate
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the PR (data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the base commit (toolkit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet ./tool
+      - name: Evaluate the gate
+        working-directory: head
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: aiam governance security-gate --base "origin/$BASE_REF" --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"

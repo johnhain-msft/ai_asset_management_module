@@ -1,0 +1,140 @@
+# Governance policy for the AI asset library.
+# Owned by the AI platform team (see .github/CODEOWNERS). Changes here change what
+# every pipeline stage enforces, so they always need platform-owner review.
+
+# Optional keys, each shown with the value it has when the key is left out.
+#
+# Where the toolkit is installed from by the generated workflows (omit to build it from this repository):
+# engine:
+#   package: aiam
+#   source: github:example-org/aiam
+#   ref: v0.1.1
+#   private: false
+#
+# CODEOWNERS: the generated file's path, the patterns the platform owners and the security
+# reviewers own, and which changed paths need a security review (governance_changed trigger).
+# codeowners_path: .github/CODEOWNERS
+# platform_paths: ["/governance/", "/schemas/", "/src/", "/tests/", "/.github/", "/integrations/", "/pyproject.toml"]
+# security_owned_paths: ["/.github/workflows/", "/.github/actions/"]
+# governance_path_prefixes: ["governance/", ".github/", "schemas/", "src/", "tests/", "integrations/", "pyproject.toml"]
+# governance_path_exempt: [".github/CODEOWNERS"]
+
+# Which destinations each asset kind may target.
+surfaces_by_kind:
+  prompt: [m365-prompt-gallery]
+  skill: [github-copilot-marketplace, m365-cowork-plugin]
+  agent: [github-copilot-marketplace, m365-copilot-agent, m365-cowork-plugin]
+
+audiences: [all-employees, sales, engineering, customer-success, hr, finance, leadership]
+
+# Ordered from least to most sensitive.
+classification_rank: [public, general, confidential, highly-confidential]
+
+# The most sensitive data an asset published to a surface may be designed to handle.
+max_classification_by_surface:
+  m365-prompt-gallery: general
+  github-copilot-marketplace: general
+  m365-copilot-agent: confidential
+  m365-cowork-plugin: confidential
+
+# Capability registry. An asset may only declare capabilities listed here.
+# `surfaces` lists where the capability can be honoured and what it becomes there:
+#   m365-copilot-agent         -> declarativeAgent.json capability `name` (v1.9 schema)
+#   github-copilot-marketplace -> .agent.md tool alias granted to the agent
+# Declaring a capability for a surface that does not support it is a validation error.
+capabilities:
+  web-search:
+    risk: medium
+    description: Grounds answers in public web results.
+    surfaces:
+      m365-copilot-agent: {capability: WebSearch}
+      github-copilot-marketplace: {tool: web}
+      m365-cowork-plugin: {}
+  code-execution:
+    risk: high
+    description: Runs bundled scripts on the user's machine (skills only).
+    surfaces:
+      github-copilot-marketplace: {tool: execute}
+      m365-cowork-plugin: {}
+  network:
+    risk: high
+    description: Bundled scripts make outbound network calls.
+    surfaces:
+      github-copilot-marketplace: {}
+      m365-cowork-plugin: {}
+  graph.calendar.read:
+    risk: medium
+    data_access: true
+    description: Searches the signed-in user's meetings.
+    surfaces:
+      m365-copilot-agent: {capability: Meetings}
+      m365-cowork-plugin: {}
+  graph.mail.read:
+    risk: high
+    data_access: true
+    description: Searches the signed-in user's mailbox.
+    surfaces:
+      m365-copilot-agent: {capability: Email}
+      m365-cowork-plugin: {}
+  graph.files.read:
+    risk: high
+    data_access: true
+    description: Searches files the signed-in user can access in OneDrive and SharePoint.
+    surfaces:
+      m365-copilot-agent: {capability: OneDriveAndSharePoint}
+      m365-cowork-plugin: {}
+
+# Any of these, detected between the base branch and the PR head, requires an
+# approving review from a security reviewer (governance/owners.yaml).
+security_review_triggers:
+  - capability_added
+  - classification_raised
+  - scripts_changed
+  - dependencies_changed
+  - new_asset_with_capabilities
+  - governance_changed   # policy, owners, schemas, workflows, the aiam toolkit and its tests, or the intake integration changed
+
+evals:
+  required_categories: [representative, missing-information]
+  required_categories_with_capabilities: [permission-failure]
+  # A PR fails if any required case fails on the head version, or if any case that
+  # passed on the base version fails on the head version (regression).
+  fail_on_regression: true
+
+# Destination limits enforced at validation time, so a bad asset fails in the PR
+# rather than at deployment. Each value is the destination's published limit.
+limits:
+  m365-prompt-gallery:
+    title_max: 35            # CSV "Title"
+    description_max: 200     # CSV "Description"
+    prompt_max: 8000         # CSV "Prompt Text"
+    prompts_per_import: 100  # per CSV file
+  m365-copilot-agent:
+    name_max: 30             # title -> manifest.json name.short (declarativeAgent name allows 100)
+    short_description_max: 80  # manifest.json description.short
+    description_max: 1000    # declarativeAgent.json description
+    instructions_max: 8000   # declarativeAgent.json instructions
+    conversation_starters_max: 12
+  github-copilot-marketplace:
+    agent_body_max: 30000    # .agent.md prompt body
+  skill:
+    description_max: 1024    # SKILL.md description (agentskills.io)
+  m365-cowork-plugin:
+    skills_per_pack_max: 20
+    folder_path_max: 256
+    companion_files_max: 20
+    companion_file_size_max_bytes: 5242880
+    companion_total_size_max_bytes: 10485760
+    preferences_max_bytes: 20480
+    onedrive_skills_max: 50
+
+sensitive_content:
+  # Email addresses in these domains are treated as illustrative examples.
+  allow_email_domains: [example.com, example.org, contoso.com, fabrikam.com]
+  # Specific owner email addresses allowed in signature templates without opening the whole corporate domain.
+  allow_emails: [allowed.owner@example.com]
+  # Extra organisation-specific markers that should block a contribution.
+  blocked_markers:
+    - "highly confidential"
+    - "do not distribute"
+    - "attorney-client privileged"

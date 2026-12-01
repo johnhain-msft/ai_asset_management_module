@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/aiam/submission.schema.json",
+  "title": "Contribution submission (Teams form, maker export or drift capture)",
+  "description": "What the intake service accepts. The Teams Adaptive Card (integrations/teams/submission-card.json) collects a subset of these fields; a test keeps them aligned.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "title", "purpose", "audience", "domain", "content", "contributor"],
+  "properties": {
+    "submission_type": { "enum": ["new", "improvement"], "default": "new" },
+    "asset_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Existing asset to improve. Required when submission_type is 'improvement'."
+    },
+    "kind": { "enum": ["prompt", "agent"], "description": "Skills carry scripts, so they arrive as developer PRs rather than form submissions." },
+    "title": { "type": "string", "minLength": 3, "maxLength": 100 },
+    "purpose": { "type": "string", "minLength": 10, "maxLength": 1000 },
+    "display_prompt": { "type": "string", "minLength": 3, "maxLength": 132, "description": "Prompts: the short text users see in the Prompt Gallery. Required for new prompts." },
+    "short_description": { "type": "string", "minLength": 3, "maxLength": 80, "description": "Agents: one-line store description. Required for new agents." },
+    "audience": { "type": "string", "minLength": 2, "maxLength": 64 },
+    "domain": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "content": { "type": "string", "minLength": 20, "maxLength": 8000, "description": "Prompt text or agent instructions." },
+    "example_input": { "type": "string", "maxLength": 4000 },
+    "expected_output": { "type": "string", "maxLength": 4000 },
+    "conversation_starters": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 3, "maxLength": 500 } },
+    "data_classification": { "enum": ["public", "general", "confidential"], "default": "general" },
+    "change_summary": { "type": "string", "maxLength": 500 },
+    "source": { "enum": ["teams-form", "maker-export", "drift-capture"], "default": "teams-form" },
+    "contributor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "description": "Name and optional GitHub login are recorded in the asset; email is kept only by the intake service, for notifications.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", "maxLength": 254 },
+        "github": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "submission_type": { "const": "improvement" } }, "required": ["submission_type"] },
+      "then": { "required": ["asset_id"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "prompt" } },
+        "required": ["kind"],
+        "not": { "properties": { "submission_type": { "const": "improvement" } }, "required": ["submission_type"] }
+      },
+      "then": { "required": ["display_prompt"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "agent" } },
+        "required": ["kind"],
+        "not": { "properties": { "submission_type": { "const": "improvement" } }, "required": ["submission_type"] }
+      },
+      "then": { "required": ["short_description"] }
+    }
+  ]
+}

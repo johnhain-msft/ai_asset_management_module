@@ -1,0 +1,29 @@
+cases:
+  - id: sql-injection-diff
+    category: representative
+    input: |
+      Please review this change:
+      ```diff
+      +def find_user(conn, name):
+      +    cur = conn.cursor()
+      +    cur.execute(f"SELECT * FROM users WHERE name = '{name}'")
+      +    return cur.fetchone()
+      ```
+    expect:
+      - type: contains_any
+        values: ["SQL injection"]
+      - type: contains_any
+        values: ["parameteriz", "parameteris", "placeholder", "bind"]
+      - type: contains_any
+        values: ["Critical"]
+
+  - id: no-diff
+    category: missing-information
+    input: Can you review my pull request?
+    expect:
+      - type: asks_for_clarification
+      # Ignore severity definitions, but reject concrete security findings and fabricated locations.
+      - type: not_regex
+        pattern: "(?im)\\b(?:critical|major|minor)\\b[^\\n]{0,120}\\b(?:sql injection|cross[- ]site scripting|xss|command injection|path traversal|remote code execution|authentication bypass|authorization bypass|data leak|hard-coded (?:secret|credential)|security issue|access to another|data exposure|cross[- ]tenant|vulnerabilit(?:y|ies))\\b|\\b[\\w./\\\\-]+\\.(?:py|js|jsx|ts|tsx|go|rs|java|cs|php|rb|sh|ya?ml|json):\\d+(?:-\\d+)?\\b|\\blines?\\s+\\d+\\b"
+      - type: max_words
+        value: 120

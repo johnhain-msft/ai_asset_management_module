@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/aiam/asset.schema.json",
+  "title": "AI asset manifest (asset.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "kind", "version", "title", "description", "owner", "domain",
+    "audience", "surfaces", "data_classification", "entrypoint", "changelog"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 64,
+      "description": "Stable kebab-case identifier; must match the asset directory name."
+    },
+    "kind": { "enum": ["prompt", "skill", "agent"] },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "title": { "type": "string", "minLength": 3, "maxLength": 100 },
+    "description": { "type": "string", "minLength": 10, "maxLength": 1024 },
+    "short_description": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80,
+      "description": "Required for Microsoft 365 agents (manifest description.short); must differ from description."
+    },
+    "display_prompt": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 132,
+      "description": "Required for Prompt Gallery prompts: the short prompt users see before selecting it (CSV 'Display Prompt')."
+    },
+    "owner": {
+      "type": "string",
+      "pattern": "^@[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$",
+      "description": "Accountable GitHub user or team; must be an owner of `domain` in governance/owners.yaml."
+    },
+    "domain": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "audience": { "type": "string" },
+    "surfaces": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["github-copilot-marketplace", "m365-copilot-agent", "m365-prompt-gallery", "m365-cowork-plugin"] }
+    },
+    "data_classification": { "enum": ["public", "general", "confidential", "highly-confidential"] },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string" },
+      "default": []
+    },
+    "entrypoint": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+\\.md$",
+      "description": "Main content file inside the asset directory (prompt.md, SKILL.md, instructions.md)."
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "purpose"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$"
+          },
+          "purpose": { "type": "string", "minLength": 10 }
+        }
+      }
+    },
+    "conversation_starters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 50 },
+          "text": { "type": "string", "minLength": 3, "maxLength": 500 }
+        }
+      }
+    },
+    "upstream_source": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\\\u0000-\\u001f]+$"
+    },
+    "pack": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "tags": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } },
+    "contributors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "github": { "type": "string" },
+          "via": { "enum": ["teams-intake", "maker-export", "pull-request", "drift-capture"] }
+        }
+      }
+    },
+    "changelog": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "summary"],
+        "properties": {
+          "version": { "type": "string" },
+          "date": { "type": "string" },
+          "summary": { "type": "string", "minLength": 3 }
+        }
+      }
+    }
+  }
+}

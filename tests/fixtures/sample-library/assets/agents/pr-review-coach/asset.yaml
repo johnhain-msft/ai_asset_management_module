@@ -1,0 +1,23 @@
+id: pr-review-coach
+kind: agent
+version: 2.0.0
+title: Pull Request Review Coach
+description: Reviews a pull request diff for correctness, security and test gaps, and explains each finding with a concrete fix.
+owner: "@platform-admin"
+domain: engineering
+audience: engineering
+surfaces: [github-copilot-marketplace]
+data_classification: general
+capabilities: []
+entrypoint: instructions.md
+tags: [code-review, security]
+contributors:
+  - name: Developer Productivity
+    via: pull-request
+changelog:
+  - version: 1.0.0
+    date: "2026-06-10"
+    summary: Initial version.
+  - version: 2.0.0
+    date: "2026-09-12"
+    summary: Severity-ranked findings with concrete fixes; asks for the diff when none is provided.

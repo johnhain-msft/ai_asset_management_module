@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/aiam/upstream-sync.schema.json",
+  "title": "Upstream asset synchronization configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "upstream_repository", "provenance_file", "default_owner", "default_domain",
+    "default_audience", "default_classification", "domain_routing", "exclusions",
+    "surface_exclusions", "path_rewrites", "agent_companions", "guardrails"
+  ],
+  "properties": {
+    "upstream_repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$"
+    },
+    "provenance_file": { "$ref": "#/$defs/path" },
+    "default_owner": { "type": "string", "pattern": "^@[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$" },
+    "default_domain": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "default_audience": { "type": "string", "minLength": 1 },
+    "default_classification": { "enum": ["public", "general", "confidential", "highly-confidential"] },
+    "domain_routing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["domain", "patterns"],
+        "properties": {
+          "domain": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "patterns": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "exclusions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "surface_exclusions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1 }
+      }
+    },
+    "path_rewrites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "replacement"],
+        "properties": {
+          "pattern": { "type": "string", "minLength": 1 },
+          "replacement": { "type": "string" }
+        }
+      }
+    },
+    "agent_companions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": { "$ref": "#/$defs/path" }
+      }
+    },
+    "skill_companions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": { "$ref": "#/$defs/path" }
+      }
+    },
+    "companion_compaction": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pattern", "target"],
+          "properties": {
+            "pattern": { "type": "string", "minLength": 1 },
+            "target": { "$ref": "#/$defs/path" }
+          }
+        }
+      }
+    },
+    "guardrails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "instructions": { "$ref": "#/$defs/path" },
+        "hook_readme": { "$ref": "#/$defs/path" },
+        "hook_script": { "$ref": "#/$defs/path" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+          "then": { "required": ["instructions", "hook_readme", "hook_script"] }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\\\u0000-\\u001f]+$"
+    }
+  }
+}

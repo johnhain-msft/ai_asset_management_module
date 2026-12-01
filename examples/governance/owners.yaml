@@ -1,0 +1,36 @@
+# Accountable owners. CODEOWNERS is generated from this file plus each asset's
+# `owner` field (`aiam governance codeowners --write`), and CI fails if they drift.
+#
+# Every handle below is a synthetic GitHub user. In an organisation, replace them with teams
+# such as @your-org/sales-enablement.
+
+platform_owners: ["@platform-admin"]
+
+domains:
+  sales:
+    display_name: Sales Enablement
+    owners: ["@platform-admin"]
+  engineering:
+    display_name: Developer Productivity
+    owners: ["@platform-admin"]
+  customer-success:
+    display_name: Customer Success
+    owners: ["@platform-admin"]
+  hr:
+    display_name: People Team
+    owners: ["@platform-admin"]
+  architecture-security:
+    display_name: Architecture and Security
+    owners: ["@platform-admin"]
+  decks-and-comms:
+    display_name: Decks and Communications
+    owners: ["@platform-admin"]
+  governance:
+    display_name: Governance
+    owners: ["@platform-admin"]
+  ai-engineering:
+    display_name: AI and Frontend Engineering
+    owners: ["@platform-admin"]
+
+# GitHub logins whose approving review satisfies the security gate.
+security_reviewers: ["platform-admin"]

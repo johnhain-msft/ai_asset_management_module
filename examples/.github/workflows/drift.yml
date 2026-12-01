@@ -1,0 +1,48 @@
+# Weekly check that the published marketplace still matches the latest release. A hand edit
+# on the publish branch is drift: the run fails and lists it, so the change is either brought
+# back into the library through a PR or overwritten by the next deploy, never kept silently.
+#
+# The Microsoft 365 prompt gallery has no API to read from, so its drift check runs from an
+# admin-center export instead (docs/runbooks/deploy.md#drift).
+name: Drift
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  marketplace:
+    name: Marketplace drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet .
+      - name: Compare the publish branch with the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          if ! git ls-remote --exit-code --heads "$url" marketplace > /dev/null; then
+            echo "The marketplace has not been published yet."
+            exit 0
+          fi
+          git clone --quiet --branch marketplace --single-branch "$url" "$RUNNER_TEMP/publish"
+          # Compare with the release that was deployed (deploy commits are titled "Release <id>"),
+          # walking past any hand-made commits on top of it.
+          release=$(git -C "$RUNNER_TEMP/publish" log --format=%s | grep -m1 -oE '^Release r[0-9]{8}-[0-9a-f]{7}$' | cut -d' ' -f2 || true)
+          [ -n "$release" ] || { echo "::error::No deploy commit found on the marketplace branch."; exit 1; }
+          echo "Deployed release: $release"
+          gh release download "$release" --pattern "$release.zip" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/$release.zip" -d "$RUNNER_TEMP/release"
+          aiam drift --release "$RUNNER_TEMP/release" --destination github-copilot-marketplace --target "$RUNNER_TEMP/publish"

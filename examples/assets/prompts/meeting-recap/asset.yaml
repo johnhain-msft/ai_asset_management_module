@@ -1,0 +1,21 @@
+id: meeting-recap
+kind: prompt
+version: 1.0.0
+title: Meeting recap and action items
+description: Turns raw meeting notes into a short recap with a summary, the decisions made, and owned action items.
+display_prompt: Turn my meeting notes into a recap with decisions and owned action items.
+owner: "@platform-admin"
+domain: customer-success
+audience: all-employees
+surfaces: [m365-prompt-gallery]
+data_classification: general
+capabilities: []
+entrypoint: prompt.md
+tags: [meetings, productivity]
+contributors:
+  - name: Customer Success enablement
+    via: pull-request
+changelog:
+  - version: 1.0.0
+    date: "2026-09-15"
+    summary: Initial version.

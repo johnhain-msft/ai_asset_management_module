@@ -1,0 +1,28 @@
+id: travel-policy-advisor
+kind: agent
+version: 1.0.0
+title: Travel Policy Advisor
+description: Answers employee questions about the Contoso travel and expense policy, cites the relevant rule, and routes exceptions to the right approver.
+short_description: Answers Contoso travel and expense policy questions.
+owner: "@platform-admin"
+domain: hr
+audience: all-employees
+surfaces: [m365-copilot-agent]
+data_classification: general
+capabilities: []
+entrypoint: instructions.md
+conversation_starters:
+  - title: Hotel limits
+    text: What is the nightly hotel limit for a trip to New York?
+  - title: Meal allowance
+    text: How much can I spend on meals per day when travelling?
+  - title: Booking class
+    text: When am I allowed to book business class?
+tags: [travel, expenses, policy]
+contributors:
+  - name: People Team
+    via: pull-request
+changelog:
+  - version: 1.0.0
+    date: "2026-09-01"
+    summary: Initial version covering lodging, meals and air travel.

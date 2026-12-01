@@ -1,0 +1,124 @@
+# Checks every contribution PR must pass: toolkit tests, static validation and behavioral evals.
+#
+# Trust model (docs/architecture.md#trust-boundaries):
+# - `pull_request` only, never `pull_request_target`: PR jobs get no deployment secrets.
+# - Validation and evals run the aiam toolkit from the PR's *base* commit and treat the PR head
+#   as data. This file itself runs from the PR's merge commit, so a PR that edits it changes
+#   what runs. GitHub reads CODEOWNERS from the base branch, and that file makes security
+#   reviewers the owners of .github/workflows/, so such a PR can't merge without their review.
+# - The eval job's only credential is an OIDC login to an eval-only Azure OpenAI resource.
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Toolkit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet -e ".[dev]"
+      - run: python -m pytest -q
+
+  validate:
+    name: Validate assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the PR (data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the base commit (toolkit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet ./tool
+      - name: Static validation
+        working-directory: head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: aiam validate --base "origin/$BASE_REF" --format github
+      - name: CODEOWNERS matches owners.yaml and asset owners
+        working-directory: head
+        run: aiam governance codeowners
+      - name: Change assessment
+        working-directory: head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: aiam governance assess --base "origin/$BASE_REF"
+
+  evaluate:
+    name: Behavioral evals
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Fork PRs can't use the eval credential
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::Evals need the eval credential, which pull requests from forks don't get. A maintainer should push this branch to the repository to run them."
+          exit 1
+      - name: Check out the PR (data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the base commit (toolkit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet ./tool
+      - name: Sign in to the eval-only Azure OpenAI resource
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AIAM_EVAL_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      # No response cache: the PR head could commit a forged cache directory.
+      - name: Evaluate changed assets, head vs base
+        working-directory: head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_DEPLOYMENT: ${{ vars.AZURE_OPENAI_DEPLOYMENT }}
+          AIAM_EVAL_PARAMS: ${{ vars.AIAM_EVAL_PARAMS }}
+        run: aiam eval --base "origin/$BASE_REF" --report "$RUNNER_TEMP/eval-report.json"
+      - name: Keep the eval report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-report
+          path: ${{ runner.temp }}/eval-report.json
+          if-no-files-found: ignore

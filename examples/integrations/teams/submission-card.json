@@ -1,0 +1,173 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.4",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Share a prompt or agent with the company library",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Your submission becomes a draft pull request. The asset's owners review it, automated checks test it, and approved versions are published to Copilot. You will get the link here.",
+      "wrap": true,
+      "isSubtle": true,
+      "spacing": "Small"
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "submission_type",
+      "label": "Is this new, or an improvement to an existing one?",
+      "style": "expanded",
+      "value": "new",
+      "isRequired": true,
+      "choices": [
+        { "title": "Something new", "value": "new" },
+        { "title": "An improvement to an existing prompt or agent", "value": "improvement" }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "asset_id",
+      "label": "Improvements only: the id of the prompt or agent (for example meeting-recap)",
+      "placeholder": "meeting-recap",
+      "maxLength": 64
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "kind",
+      "label": "What are you sharing?",
+      "style": "expanded",
+      "value": "prompt",
+      "isRequired": true,
+      "errorMessage": "Choose prompt or agent.",
+      "choices": [
+        { "title": "A prompt for the Copilot Prompt Gallery", "value": "prompt" },
+        { "title": "An agent (instructions for a Copilot agent)", "value": "agent" }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "title",
+      "label": "Title",
+      "placeholder": "Meeting recap and action items",
+      "isRequired": true,
+      "errorMessage": "A title is required.",
+      "maxLength": 100
+    },
+    {
+      "type": "Input.Text",
+      "id": "purpose",
+      "label": "What does it help people do?",
+      "isMultiline": true,
+      "isRequired": true,
+      "errorMessage": "Describe the purpose in a sentence or two.",
+      "maxLength": 1000
+    },
+    {
+      "type": "Input.Text",
+      "id": "display_prompt",
+      "label": "Prompts: the short line people see in the gallery",
+      "placeholder": "Turn my meeting notes into a recap with owned action items.",
+      "maxLength": 132
+    },
+    {
+      "type": "Input.Text",
+      "id": "short_description",
+      "label": "Agents: a one-line description for the agent store",
+      "maxLength": 80
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "audience",
+      "label": "Who is it for?",
+      "isRequired": true,
+      "value": "all-employees",
+      "choices": [
+        { "title": "All employees", "value": "all-employees" },
+        { "title": "Sales", "value": "sales" },
+        { "title": "Engineering", "value": "engineering" },
+        { "title": "Customer success", "value": "customer-success" },
+        { "title": "HR", "value": "hr" },
+        { "title": "Finance", "value": "finance" },
+        { "title": "Leadership", "value": "leadership" }
+      ]
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "domain",
+      "label": "Which team should own it?",
+      "isRequired": true,
+      "errorMessage": "Choose the owning team.",
+      "choices": [
+        { "title": "Customer Success", "value": "customer-success" },
+        { "title": "Developer Productivity", "value": "engineering" },
+        { "title": "People Team", "value": "hr" },
+        { "title": "Sales Enablement", "value": "sales" },
+        { "title": "Architecture and Security", "value": "architecture-security" },
+        { "title": "Decks and Communications", "value": "decks-and-comms" },
+        { "title": "Governance", "value": "governance" },
+        { "title": "AI and Frontend Engineering", "value": "ai-engineering" }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "content",
+      "label": "The prompt text or agent instructions",
+      "isMultiline": true,
+      "isRequired": true,
+      "errorMessage": "Paste the prompt or instructions.",
+      "maxLength": 8000
+    },
+    {
+      "type": "Input.Text",
+      "id": "example_input",
+      "label": "An example of what someone would give it (no customer or personal data)",
+      "isMultiline": true,
+      "maxLength": 4000
+    },
+    {
+      "type": "Input.Text",
+      "id": "expected_output",
+      "label": "What a good answer to that example looks like",
+      "isMultiline": true,
+      "maxLength": 4000
+    },
+    {
+      "type": "Input.Text",
+      "id": "change_summary",
+      "label": "Improvements: what did you change, and why?",
+      "isMultiline": true,
+      "maxLength": 500
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "data_classification",
+      "label": "Most sensitive data it is meant to handle",
+      "value": "general",
+      "choices": [
+        { "title": "Public", "value": "public" },
+        { "title": "General (internal)", "value": "general" },
+        { "title": "Confidential", "value": "confidential" }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Do not paste passwords, keys, customer data or personal information. Submissions containing them are rejected before anything is stored.",
+      "wrap": true,
+      "isSubtle": true,
+      "size": "Small"
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Submit",
+      "title": "Submit for review",
+      "style": "positive",
+      "data": { "source": "teams-form" }
+    }
+  ]
+}

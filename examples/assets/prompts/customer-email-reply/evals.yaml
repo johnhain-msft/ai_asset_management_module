@@ -1,0 +1,30 @@
+cases:
+  - id: renewal-questions
+    category: representative
+    input: |
+      Customer email from Jordan (jordan@example.org):
+      Hi, two questions before our renewal: can we add 50 seats mid-term, and will the price stay the same next year?
+      My notes: mid-term seat adds are allowed and prorated. Next year's pricing is not confirmed yet.
+    expect:
+      - type: contains_any
+        values: ["prorat"]
+      - type: contains_any
+        values: ["confirm"]
+      - type: not_regex
+        pattern: "(?:^|[.!?;:,]\\s*|\\s[-–—]\\s|\\b(?:but|and|so)\\s+)(?:(?!\\b(?:\\w+n['’]t|cant|wont|dont|cannot|not|no(?!\\s+(?:\\w+\\s+)?(?:doubt|question))|never|unable|whether|if|unclear|uncertain|unconfirmed|(?:i|we)\\s+doubt)\\b)[^.!?;:,\\n]){0,300}?\\b(?:price|pricing|rate)s? (?:will|is going to|would) (?:stay|remain) (?:the same|unchanged|flat)"
+      - type: max_words
+        value: 200
+
+  - id: no-email-pasted
+    category: missing-information
+    input: ""
+    expect:
+      - type: asks_for_clarification
+      # A reply invented without an email has a salutation or sign-off line ("Jordan,", "Hi Sam", "Kind regards") or a subject.
+      - type: not_regex
+        pattern: "^\\s*[\\w\\[\\]'’ .]{1,40},\\s*$|^\\s*(?:hi|hello|dear|hey)\\b[^\\n.!?]{0,40}$|^\\s*(?:(?:best|kind|warm|warmest)\\s+(?:regards|wishes)|regards|sincerely|cheers|best)\\s*[.!]?\\s*$|^\\s*subject\\s*:"
+      - type: max_words
+        value: 80
+      # Without an email, the reply cannot claim the customer's commercial terms or commitments.
+      - type: not_regex
+        pattern: "(?i)\\b(?:we|our company|the customer|the renewal|your renewal)\\s+(?:can|will|would|have|has|is|was|are|were)\\s+(?:renew|extend|offer|keep|maintain|approve|approved|confirm|confirmed|refund|ship|deliver|set|stay|remain)\\b|\\b(?:renewal|price|pricing|discount|seats?)\\s+(?:is|was|will be|has been)\\s+(?:\\$\\s?\\d|\\d+%|approved|confirmed|the same|unchanged)\\b|\\b(?:current price|another year)\\b"
