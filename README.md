@@ -160,4 +160,5 @@ unless it is a GitHub or example address (`github.com`, `example.com`, `example.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+This project is licensed under [Apache-2.0](LICENSE). The vendored Microsoft schemas retain their
+[MIT license](src/aiam/schemas/vendor/LICENSE).
