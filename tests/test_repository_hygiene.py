@@ -3,6 +3,7 @@
 The repository's own address and owner are read from pyproject.toml ([project.urls]), never written in a test, and no test holds a digest
 of a private term: what the private leak-guard profile checks is kept outside the repository."""
 
+import hashlib
 import json
 import os
 import re
@@ -14,26 +15,6 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 ROOT = Path(os.environ.get("AIAM_QA_ARTIFACT_ROOT", Path(__file__).resolve().parents[1]))
-
-# The standard MIT license text that follows the copyright line. The line itself names the holder, which no test repeats.
-MIT_LICENSE_BODY = """Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
 
 
 def repo_git(*args: str, input: str | None = None) -> str:
@@ -123,14 +104,16 @@ def test_attributes_force_lf_for_repository_text():
     assert "src/aiam/cli.py: eol: lf" in attributes
 
 
-def test_public_docs_and_license_match_the_cli():
+def test_project_license_matches_readme():
+    license_digest = hashlib.sha256((ROOT / "LICENSE").read_bytes()).hexdigest()
+    # Pin the complete standard Apache-2.0 text without duplicating it in the test.
+    expected_digest = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    assert license_digest == expected_digest, "LICENSE must contain the standard Apache-2.0 text"
+    assert "[Apache-2.0](LICENSE)" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_public_docs_match_the_cli():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
-    # The copyright line names its holder, which no test repeats: the line is checked for its shape and the text around it exactly.
-    title, copyright_line, body = license_text.split("\n\n", 2)
-    assert title == "MIT License"
-    assert re.fullmatch(r"Copyright \(c\) \d{4} \S.*", copyright_line)
-    assert body == MIT_LICENSE_BODY
     commands = {
         "validate", "eval", "governance", "release", "deploy", "verify", "drift",
         "sync-upstream", "intake", "init", "reconcile", "sdlc-preset",
